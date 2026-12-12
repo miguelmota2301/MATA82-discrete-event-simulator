@@ -1,0 +1,10 @@
+{
+  "name": "Multiprocessador (m=2): Global EDF passa vs Global RM falha",
+  "num_processors": 2,
+  "horizon": 6,
+  "tasks": [
+    {"id": 1, "c": 1.0, "t": 2.0, "d": 2.0, "offset": 0.0},
+    {"id": 2, "c": 1.0, "t": 2.0, "d": 2.0, "offset": 0.0},
+    {"id": 3, "c": 4.0, "t": 6.0, "d": 6.0, "offset": 0.0}
+  ]
+}
