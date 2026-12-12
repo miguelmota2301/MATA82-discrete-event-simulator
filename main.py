@@ -30,14 +30,14 @@ def load_scenario(filepath: str):
 
 def print_report(report, event_log, show_log: bool):
     status = "ESCALONAVEL (0 perdas)" if report.schedulable else f"FALHOU ({report.deadline_misses} perdas)"
-    print(f"
-{'=' * 62}")
+    print(f"\n{'=' * 62}")
     print(f"Algoritmo: {report.algorithm} | CPUs: {report.num_processors} | Status: {status}")
     print(f"Utilizacao Total: {report.total_utilization} | Horizonte: {report.horizon:g} u.t.")
     print(f"Saltos de Evento: {report.event_jumps} (eventos processados: {report.events_processed})")
     print(f"Preempcoes: {report.preemptions} | Migracoes: {report.migrations}")
     print(f"Utilizacao por CPU: {report.proc_utilization}")
-    print(f"Tempo Medio de Resposta por Tarefa: {report.avg_response_time}")
+    resp = {tid: ("N/A" if v is None else v) for tid, v in report.avg_response_time.items()}
+    print(f"Tempo Medio de Resposta por Tarefa (jobs concluidos): {resp}")
     if report.missed_jobs:
         print(f"Jobs que perderam deadline: {', '.join(report.missed_jobs)}")
     if show_log:
@@ -50,6 +50,7 @@ def main():
     parser = argparse.ArgumentParser(description="Simulador DES de Escalonamento em Tempo Real")
     parser.add_argument("scenario", help="Caminho para o arquivo JSON do cenario")
     parser.add_argument("--plot", action="store_true", help="Salva graficos de Gantt em PNG")
+    parser.add_argument("--stop-on-miss", action="store_true", help="Interrompe a simulacao na primeira perda de deadline")
     parser.add_argument("--log", action="store_true", help="Exibe o log cronologico de eventos")
     args = parser.parse_args()
 
@@ -57,7 +58,7 @@ def main():
     print(f"Cenario: {name}")
 
     for scheduler in (GlobalEDF(), GlobalRM()):
-        sim = DiscreteEventSimulator(tasks, num_procs, scheduler, horizon=horizon)
+        sim = DiscreteEventSimulator(tasks, num_procs, scheduler, horizon=horizon, stop_on_miss=args.stop_on_miss)
         report = sim.run()
         print_report(report, sim.event_log, show_log=args.log)
 

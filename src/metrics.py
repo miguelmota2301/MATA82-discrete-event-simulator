@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Dict, List
+from typing import Dict, List, Optional
 from .models import ExecutionSlice, Job, Task
 
 
@@ -16,7 +16,7 @@ class SimulationReport:
     event_jumps: int
     events_processed: int
     proc_utilization: Dict[int, float]
-    avg_response_time: Dict[int, float]
+    avg_response_time: Dict[int, Optional[float]]
     missed_jobs: List[str] = field(default_factory=list)
 
 
@@ -50,7 +50,7 @@ def compute_metrics(
             response_times[job.task_id].append(round(job.completion_time - job.release, 6))
 
     avg_resp = {
-        tid: round(sum(vals) / len(vals), 4) if vals else 0.0
+        tid: round(sum(vals) / len(vals), 4) if vals else None
         for tid, vals in response_times.items()
     }
 

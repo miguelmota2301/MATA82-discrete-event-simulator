@@ -1,10 +1,10 @@
 {
-  "name": "Multiprocessador (m=2): Efeito Dhall (U = 1.67 < 2, ambos falham)",
+  "name": "Multiprocessador (m=2): Efeito Dhall (U = 1.31 < 2, ambos falham)",
   "num_processors": 2,
-  "horizon": 3,
+  "horizon": 110,
   "tasks": [
-    {"id": 1, "c": 1.0, "t": 3.0, "d": 3.0, "offset": 0.0},
-    {"id": 2, "c": 1.0, "t": 3.0, "d": 3.0, "offset": 0.0},
-    {"id": 3, "c": 3.0, "t": 3.0, "d": 3.0, "offset": 0.0}
+    {"id": 1, "c": 2.0, "t": 10.0, "d": 10.0, "offset": 0.0},
+    {"id": 2, "c": 2.0, "t": 10.0, "d": 10.0, "offset": 0.0},
+    {"id": 3, "c": 10.0, "t": 11.0, "d": 11.0, "offset": 0.0}
   ]
 }

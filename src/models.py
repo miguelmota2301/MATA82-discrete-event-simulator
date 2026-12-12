@@ -23,7 +23,7 @@ class Task:
         return self.c / self.t
 
 
-@dataclass
+@dataclass(eq=False)
 class Job:
     task: Task
     job_num: int

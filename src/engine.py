@@ -16,6 +16,23 @@ def compute_hyperperiod(tasks: List[Task]) -> float:
     return float(reduce(math.lcm, periods))
 
 
+def merge_slices(slices: List[ExecutionSlice]) -> List[ExecutionSlice]:
+    """Funde fatias contiguas do mesmo job na mesma CPU (so afeta a visualizacao)."""
+    merged: List[ExecutionSlice] = []
+    last_by_proc = {}
+    for sl in sorted(slices, key=lambda s: (s.proc_id, s.start)):
+        prev = last_by_proc.get(sl.proc_id)
+        if (prev is not None and prev.task_id == sl.task_id and prev.job_num == sl.job_num
+                and abs(prev.end - sl.start) <= EPS):
+            merged[merged.index(prev)] = prev = ExecutionSlice(
+                sl.proc_id, prev.start, sl.end, sl.task_id, sl.job_num)
+        else:
+            prev = sl
+            merged.append(sl)
+        last_by_proc[sl.proc_id] = prev
+    return sorted(merged, key=lambda s: (s.start, s.proc_id))
+
+
 class DiscreteEventSimulator:
     def __init__(
         self,
@@ -111,6 +128,8 @@ class DiscreteEventSimulator:
             if self.current_time < self.horizon - EPS:
                 self._dispatch()
 
+        self.slices = merge_slices(self.slices)
+
         return compute_metrics(
             algorithm=self.scheduler.name,
             tasks=self.tasks,
@@ -168,6 +187,12 @@ class DiscreteEventSimulator:
 
         return False
 
+    def _cpu_of(self, job: Job) -> Optional[int]:
+        for p_id, j in enumerate(self.running):
+            if j is job:
+                return p_id
+        return None
+
     def _dispatch(self):
         previously_running = [j for j in self.running if j is not None]
         active_jobs = previously_running + self.ready_queue
@@ -179,18 +204,27 @@ class DiscreteEventSimulator:
         chosen, remaining_ready = self.scheduler.select_jobs(active_jobs, self.m)
         self.ready_queue = remaining_ready
 
-        # Preserva afinidade de processador para jobs que continuam executando
+        # Afinidade: jobs que continuam rodando mantem a CPU; jobs retomados
+        # preferem a ultima CPU usada (se livre); os demais pegam a primeira livre.
         new_running: List[Optional[Job]] = [None] * self.m
         unassigned: List[Job] = []
 
         for job in chosen:
-            if job in self.running:
-                p_id = self.running.index(job)
+            p_id = self._cpu_of(job)
+            if p_id is not None:
                 new_running[p_id] = job
             else:
                 unassigned.append(job)
 
+        leftover: List[Job] = []
         for job in unassigned:
+            lp = job.last_proc
+            if lp is not None and new_running[lp] is None:
+                new_running[lp] = job
+            else:
+                leftover.append(job)
+
+        for job in leftover:
             free_p = new_running.index(None)
             if job.last_proc is not None and job.last_proc != free_p:
                 self.migrations += 1
@@ -198,7 +232,7 @@ class DiscreteEventSimulator:
 
         # Contabiliza preempcoes reais (estava rodando, saiu e ainda nao terminou)
         for old_job in previously_running:
-            if old_job not in new_running and old_job.remaining > EPS:
+            if not any(j is old_job for j in new_running) and old_job.remaining > EPS:
                 self.preemptions += 1
                 old_job.valid_completion_id += 1  # Invalida COMPLETION antigo
 

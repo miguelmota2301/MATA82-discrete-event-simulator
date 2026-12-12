@@ -1,24 +1,43 @@
 # Simulador de Eventos Discretos (DES) para Sistemas de Tempo Real
 
-Simulador em Python orientado a eventos discretos que escalona conjuntos de tarefas periódicas de tempo real em $1$ ou $m$ processadores utilizando **Global EDF** (*Earliest Deadline First*) e **Global RM** (*Rate Monotonic*).
+Simulador em Python que escalona conjuntos de tarefas periodicas de tempo real em 1 ou m processadores
+usando **Global EDF** (Earliest Deadline First) e **Global RM** (Rate Monotonic).
 
-## Características
-- **Salto estrito de evento em evento:** Utiliza fila de prioridades (`heapq`) sem avançar o relógio em instantes ociosos.
-- **Suporte Uni e Multiprocessador ($m \ge 1$):** Preserva afinidade de núcleo para evitar migrações desnecessárias.
-- **Métricas detalhadas:** Perdas de *deadline*, preempções, migrações, utilização por núcleo e contagem de saltos de eventos.
-- **Visualização:** Geração de diagrama de Gantt com marcadores de *release* e *deadline* (requer `matplotlib`).
+## Caracteristicas
+- **Salto estrito de evento em evento:** fila de prioridades (`heapq`); o relogio nunca para em instante sem evento
+  (RELEASE, COMPLETION e DEADLINE_MISS). Ex.: tarefa (C=1, T=1000) com horizonte 10^6 gera so 2001 saltos.
+- **Uni e multiprocessador (m >= 1):** jobs em execucao mantem a CPU; jobs retomados preferem a ultima CPU usada
+  (se livre), reduzindo migracoes.
+- **Metricas:** perdas de deadline, preempcoes, migracoes, utilizacao por CPU, tempo medio de resposta
+  (apenas jobs concluidos; `N/A` se nenhum concluiu) e contagem de saltos.
+- **Gantt (matplotlib):** fatias contiguas sao fundidas; perdas de deadline marcadas em vermelho.
 
-## Como executar
+## Entrada (JSON)
+```json
+{"name": "...", "num_processors": 2, "horizon": 110,
+ "tasks": [{"id": 1, "c": 2.0, "t": 10.0, "d": 10.0, "offset": 0.0}]}
+```
+`d` (opcional) padrao = `t`; `offset` padrao = 0; `horizon` (opcional) padrao = hiperperiodo.
+
+## Execucao
 ```bash
-# Executar caso padrão (EDF vs RM em monoprocessador)
-python main.py data/mono_edf_vs_rm.json --plot
-
-# Executar efeito Dhall em 2 processadores
+pip install -r requirements.txt            # so necessario para --plot
+python main.py data/mono_edf_vs_rm.json --plot --log
 python main.py data/multi_dhall_effect.json --plot
-
-# Executar caso escalonável em 2 processadores
 python main.py data/multi_valid.json --plot
-
-# Rodar testes automatizados
+python main.py <cenario.json> --stop-on-miss   # para na 1a perda de deadline
 python -m unittest discover tests
 ```
+
+## Cenarios
+| Arquivo | O que demonstra |
+|---|---|
+| `mono_edf_vs_rm.json` | m=1, (2,5) e (4,7), U=0,971: EDF escalona; RM perde J2,1 (R2 = 8 > 7). |
+| `multi_valid.json` | m=2: Global EDF escalona e Global RM falha (o EDF depende do desempate por release em t=4). |
+| `multi_dhall_effect.json` | m=2, (2,10), (2,10), (10,11), U=1,31 < 2: efeito Dhall, ambos falham. |
+
+## Premissas e limitacoes
+- Tarefas periodicas com WCET fixo; sem tarefas aperiodicas/esporadicas.
+- Job que perde o deadline continua executando ate terminar (politica "continue").
+- Hiperperiodo (horizonte padrao) ignora offsets e usa 5 x max(T) se houver periodos nao inteiros.
+- Desempate: EDF por (deadline, release, id); RM por (T, id).

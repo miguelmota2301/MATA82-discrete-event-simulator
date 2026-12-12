@@ -1,9 +1,9 @@
 {
-  "name": "Monoprocessador: EDF passa vs RM falha (U = 0.9167)",
+  "name": "Monoprocessador: EDF passa vs RM falha (U = 0.9714)",
   "num_processors": 1,
-  "horizon": 12,
+  "horizon": 35,
   "tasks": [
-    {"id": 1, "c": 2.0, "t": 3.0, "d": 3.0, "offset": 0.0},
-    {"id": 2, "c": 1.0, "t": 4.0, "d": 4.0, "offset": 0.0}
+    {"id": 1, "c": 2.0, "t": 5.0, "d": 5.0, "offset": 0.0},
+    {"id": 2, "c": 4.0, "t": 7.0, "d": 7.0, "offset": 0.0}
   ]
 }
