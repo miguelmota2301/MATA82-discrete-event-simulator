@@ -48,6 +48,8 @@ class DiscreteEventSimulator:
         self.m = num_processors
         self.scheduler = scheduler
         self.horizon = float(horizon) if horizon is not None else compute_hyperperiod(tasks)
+        if not math.isfinite(self.horizon) or self.horizon < 0:
+            raise ValueError("O horizonte deve ser finito e >= 0.")
         self.stop_on_miss = stop_on_miss
 
         self.events: List[Event] = []
@@ -66,8 +68,8 @@ class DiscreteEventSimulator:
 
     def _push_event(self, time: float, priority_order: int, event_type: str,
                     job: Optional[Job] = None, completion_id: int = 0):
-        t_rounded = round(time, 9)
-        if t_rounded <= self.horizon + EPS:
+        t_rounded = time if event_type == "END" else round(time, 9)
+        if t_rounded <= self.horizon:
             self._seq += 1
             heapq.heappush(
                 self.events,
@@ -75,8 +77,10 @@ class DiscreteEventSimulator:
             )
 
     def _initialize(self):
+        # O fim e um evento explicito, inclusive quando a fila ficaria vazia.
+        self._push_event(self.horizon, 3, "END")
         for task in self.tasks:
-            if task.offset <= self.horizon + EPS:
+            if task.offset < self.horizon:
                 job = Job(
                     task=task,
                     job_num=1,
@@ -87,19 +91,33 @@ class DiscreteEventSimulator:
                 self.all_jobs.append(job)
                 self._push_event(task.offset, 2, "RELEASE", job)
 
+    def _is_valid_event(self, ev: Event) -> bool:
+        if ev.event_type == "COMPLETION":
+            return (ev.job is not None
+                    and ev.completion_id == ev.job.valid_completion_id
+                    and ev.job.completion_time is None)
+        if ev.event_type == "DEADLINE_MISS":
+            return ev.job is not None and ev.job.completion_time is None
+        return True
+
     def run(self) -> SimulationReport:
         self._initialize()
         last_time = 0.0
 
         while self.events:
+            # Remove eventos cancelados ANTES de avancar o relogio.
+            while self.events and not self._is_valid_event(self.events[0]):
+                heapq.heappop(self.events)
+            if not self.events:
+                break
             next_time = self.events[0].time
             if next_time > self.horizon + EPS:
                 break
 
-            dt = round(next_time - last_time, 9)
+            dt = next_time - last_time
 
             # 1. Salto no tempo: contabiliza execucao no intervalo [last_time, next_time]
-            if dt > EPS:
+            if dt > 0:
                 for p_id, job in enumerate(self.running):
                     if job is not None:
                         job.remaining = round(job.remaining - dt, 9)
@@ -115,8 +133,11 @@ class DiscreteEventSimulator:
 
             # 2. Processa todos os eventos que ocorrem exatamente em current_time
             abort = False
-            while self.events and math.isclose(self.events[0].time, self.current_time, abs_tol=EPS):
+            # Os tempos ja estao normalizados; instantes distintos nao se agrupam.
+            while self.events and self.events[0].time == self.current_time:
                 ev = heapq.heappop(self.events)
+                if not self._is_valid_event(ev):
+                    continue
                 self.events_processed += 1
                 if self._handle_event(ev):
                     abort = True
@@ -125,7 +146,7 @@ class DiscreteEventSimulator:
                 break
 
             # 3. Invoca o escalonador para alocar os processadores a partir de current_time
-            if self.current_time < self.horizon - EPS:
+            if self.current_time < self.horizon:
                 self._dispatch()
 
         self.slices = merge_slices(self.slices)
@@ -135,6 +156,7 @@ class DiscreteEventSimulator:
             tasks=self.tasks,
             num_procs=self.m,
             horizon=self.horizon,
+            simulated_until=self.current_time,
             slices=self.slices,
             jobs=self.all_jobs,
             event_jumps=self.event_jumps,
@@ -145,6 +167,8 @@ class DiscreteEventSimulator:
 
     def _handle_event(self, ev: Event) -> bool:
         job = ev.job
+        if ev.event_type == "END":
+            self.event_log.append(f"[t={self.current_time:g}] END")
         if ev.event_type == "COMPLETION" and job is not None:
             # Ignora eventos de termino invalidados por preempcao anterior (lazy deletion)
             if ev.completion_id == job.valid_completion_id and job.remaining <= EPS:
@@ -174,7 +198,7 @@ class DiscreteEventSimulator:
 
             # Agenda proximo job periodico desta tarefa
             next_r = round(job.release + job.task.t, 9)
-            if next_r < self.horizon - EPS:
+            if next_r < self.horizon:
                 next_job = Job(
                     task=job.task,
                     job_num=job.job_num + 1,

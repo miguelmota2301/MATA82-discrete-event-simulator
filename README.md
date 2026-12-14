@@ -5,7 +5,10 @@ usando **Global EDF** (Earliest Deadline First) e **Global RM** (Rate Monotonic)
 
 ## Caracteristicas
 - **Salto estrito de evento em evento:** fila de prioridades (`heapq`); o relogio nunca para em instante sem evento
-  (RELEASE, COMPLETION e DEADLINE_MISS). Ex.: tarefa (C=1, T=1000) com horizonte 10^6 gera so 2001 saltos.
+  (RELEASE, COMPLETION, verificacao de deadline e END). Eventos de conclusao cancelados por preempcao
+  e verificacoes de deadline de jobs ja concluidos sao descartados antes de avancar o relogio.
+  END encerra a simulacao exatamente no horizonte e contabiliza a execucao parcial dos jobs pendentes.
+  Ex.: tarefa (C=1, T=1000) com horizonte 10^6 gera so 2001 saltos.
 - **Uni e multiprocessador (m >= 1):** jobs em execucao mantem a CPU; jobs retomados preferem a ultima CPU usada
   (se livre), reduzindo migracoes.
 - **Metricas:** perdas de deadline, preempcoes, migracoes, utilizacao por CPU, tempo medio de resposta
@@ -41,3 +44,10 @@ python -m unittest discover tests
 - Job que perde o deadline continua executando ate terminar (politica "continue").
 - Hiperperiodo (horizonte padrao) ignora offsets e usa 5 x max(T) se houver periodos nao inteiros.
 - Desempate: EDF por (deadline, release, id); RM por (T, id).
+- Liberacoes sao consideradas em [0, horizonte); conclusoes e deadlines no horizonte sao processados.
+- `event_jumps` conta instantes distintos processados, incluindo END; `events_processed` conta apenas
+  eventos validos processados. Eventos simultaneos compartilham um unico salto.
+- O relatorio distingue o horizonte solicitado do tempo efetivamente simulado (`simulated_until`).
+  A utilizacao por CPU usa o tempo efetivamente simulado, inclusive com `--stop-on-miss`.
+- O campo `schedulable` indica apenas ausencia de perdas no intervalo observado; a simulacao finita
+  nao fornece, por si so, uma prova geral de escalonabilidade.

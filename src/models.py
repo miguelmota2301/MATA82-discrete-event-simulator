@@ -51,6 +51,7 @@ class Event:
     # 0 = COMPLETION (libera CPU antes de checar misses/releases)
     # 1 = DEADLINE_MISS (verifica se job pendente estourou o prazo)
     # 2 = RELEASE (chegada de novo job)
+    # 3 = END (fim do horizonte apos conclusoes e verificacoes de deadline)
     priority_order: int
     seq: int
     event_type: str = field(compare=False)

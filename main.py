@@ -29,10 +29,11 @@ def load_scenario(filepath: str):
 
 
 def print_report(report, event_log, show_log: bool):
-    status = "ESCALONAVEL (0 perdas)" if report.schedulable else f"FALHOU ({report.deadline_misses} perdas)"
+    status = "SEM PERDAS NO INTERVALO SIMULADO" if report.schedulable else f"FALHOU ({report.deadline_misses} perdas)"
     print(f"\n{'=' * 62}")
     print(f"Algoritmo: {report.algorithm} | CPUs: {report.num_processors} | Status: {status}")
     print(f"Utilizacao Total: {report.total_utilization} | Horizonte: {report.horizon:g} u.t.")
+    print(f"Tempo efetivamente simulado: {report.simulated_until:g} u.t.")
     print(f"Saltos de Evento: {report.event_jumps} (eventos processados: {report.events_processed})")
     print(f"Preempcoes: {report.preemptions} | Migracoes: {report.migrations}")
     print(f"Utilizacao por CPU: {report.proc_utilization}")
@@ -71,7 +72,7 @@ def main():
                 tasks,
                 sim.all_jobs,
                 num_procs,
-                sim.horizon,
+                report.simulated_until,
                 f"{name} — {scheduler.name}",
                 out_png,
             )

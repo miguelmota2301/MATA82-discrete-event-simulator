@@ -8,6 +8,7 @@ class SimulationReport:
     algorithm: str
     num_processors: int
     horizon: float
+    simulated_until: float
     total_utilization: float
     schedulable: bool
     deadline_misses: int
@@ -31,13 +32,16 @@ def compute_metrics(
     events_processed: int,
     preemptions: int,
     migrations: int,
+    simulated_until: Optional[float] = None,
 ) -> SimulationReport:
+    if simulated_until is None:
+        simulated_until = horizon
     busy_time = {p: 0.0 for p in range(num_procs)}
     for sl in slices:
         busy_time[sl.proc_id] += (sl.end - sl.start)
 
     proc_util = {
-        p: round(busy_time[p] / horizon, 4) if horizon > 0 else 0.0
+        p: round(busy_time[p] / simulated_until, 4) if simulated_until > 0 else 0.0
         for p in range(num_procs)
     }
 
@@ -61,8 +65,9 @@ def compute_metrics(
         algorithm=algorithm,
         num_processors=num_procs,
         horizon=horizon,
+        simulated_until=simulated_until,
         total_utilization=total_u,
-        schedulable=(misses == 0),
+        schedulable=(misses == 0),  # Ausencia de perdas apenas no intervalo observado.
         deadline_misses=misses,
         preemptions=preemptions,
         migrations=migrations,

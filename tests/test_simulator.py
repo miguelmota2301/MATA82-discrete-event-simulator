@@ -4,6 +4,16 @@ from src.models import Task
 from src.schedulers import GlobalEDF, GlobalRM
 
 
+class TracedSimulator(DiscreteEventSimulator):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.observed_events = []
+
+    def _handle_event(self, event):
+        self.observed_events.append((self.current_time, event.event_type))
+        return super()._handle_event(event)
+
+
 def run(tasks, m, sched, horizon, **kw):
     sim = DiscreteEventSimulator(tasks, num_processors=m, scheduler=sched, horizon=horizon, **kw)
     return sim, sim.run()
@@ -65,7 +75,7 @@ class TestRealtimeDES(unittest.TestCase):
     def test_offset_delays_first_release(self):
         _, rep = run([Task(1, 1.0, 5.0, offset=3.0)], 1, GlobalEDF(), 10)
         self.assertEqual(rep.avg_response_time[1], 1.0)
-        self.assertEqual(rep.event_jumps, 4)  # t=3 (rel), 4 (fim), 8 (D1 + rel), 9 (fim)
+        self.assertEqual(rep.event_jumps, 5)  # t=3, 4, 8, 9 e END em 10
 
     def test_stop_on_miss_halts_early(self):
         tasks = [Task(1, 3.0, 3.0), Task(2, 3.0, 3.0)]
@@ -89,6 +99,77 @@ class TestRealtimeDES(unittest.TestCase):
         tasks = [Task(1, 4.0, 20.0), Task(2, 1.0, 1.0, d=1.0, offset=0.0)]
         sim, _ = run(tasks, 1, GlobalEDF(), 1)
         self.assertLessEqual(len(sim.slices), 1)
+
+    def test_horizon_accounts_for_running_jobs_on_all_cpus(self):
+        for scheduler in (GlobalEDF(), GlobalRM()):
+            with self.subTest(scheduler=scheduler.name):
+                sim, rep = run([Task(1, 10, 100), Task(2, 20, 100)],
+                               2, scheduler, 5)
+                self.assertEqual(sim.current_time, 5)
+                self.assertEqual(rep.simulated_until, 5)
+                self.assertEqual(rep.proc_utilization, {0: 1.0, 1: 1.0})
+                self.assertEqual([(s.start, s.end) for s in sim.slices], [(0, 5), (0, 5)])
+                self.assertEqual([j.remaining for j in sim.all_jobs], [5, 15])
+                self.assertTrue(all(j.completion_time is None for j in sim.all_jobs))
+                self.assertEqual(rep.event_jumps, 2)
+
+    def test_cancelled_completion_does_not_advance_clock(self):
+        # J2 previa terminar em 3; a preempcao muda sua conclusao para 4.
+        tasks = [Task(1, 1, 100, d=1, offset=1), Task(2, 3, 100, d=10)]
+        sim = TracedSimulator(tasks, 1, GlobalEDF(), horizon=12)
+        rep = sim.run()
+        times = sorted(set(t for t, _ in sim.observed_events))
+        self.assertEqual(times, [0, 1, 2, 4, 12])
+        self.assertEqual(rep.event_jumps, len(times))
+        self.assertEqual(rep.events_processed, 5)
+        self.assertEqual(rep.preemptions, 1)
+        self.assertEqual(rep.avg_response_time, {1: 1.0, 2: 4.0})
+
+    def test_large_times_do_not_merge_distinct_releases(self):
+        tasks = [Task(1, 1, 1000, offset=1_000_000),
+                 Task(2, 0.25, 1000, d=0.25, offset=1_000_000.5)]
+        sim = TracedSimulator(tasks, 1, GlobalEDF(), horizon=1_000_002)
+        rep = sim.run()
+        self.assertIn((1_000_000.5, "RELEASE"), sim.observed_events)
+        self.assertEqual(rep.avg_response_time, {1: 1.25, 2: 0.25})
+        self.assertEqual(rep.deadline_misses, 0)
+        self.assertEqual(rep.preemptions, 1)
+        self.assertEqual(rep.event_jumps, 5)
+
+    def test_completion_at_deadline_and_horizon_is_not_a_miss(self):
+        sim, rep = run([Task(1, 5, 5)], 1, GlobalEDF(), 5)
+        self.assertEqual(sim.all_jobs[0].completion_time, 5)
+        self.assertEqual(rep.deadline_misses, 0)
+        self.assertEqual(rep.proc_utilization, {0: 1.0})
+        self.assertEqual(rep.event_jumps, 2)
+
+    def test_idle_tail_reaches_horizon_without_false_execution(self):
+        sim, rep = run([Task(1, 1, 100)], 1, GlobalEDF(), 5)
+        self.assertEqual(sim.current_time, 5)
+        self.assertEqual(rep.proc_utilization, {0: 0.2})
+        self.assertEqual([(s.start, s.end) for s in sim.slices], [(0, 1)])
+        self.assertEqual(rep.event_jumps, 3)
+
+    def test_stop_on_miss_uses_observed_duration_for_utilization(self):
+        sim, rep = run([Task(1, 3, 3), Task(2, 3, 3)], 1,
+                       GlobalEDF(), 30, stop_on_miss=True)
+        self.assertEqual(rep.horizon, 30)
+        self.assertEqual(rep.simulated_until, 3)
+        self.assertEqual(rep.proc_utilization, {0: 1.0})
+        self.assertFalse(any("END" in line for line in sim.event_log))
+
+    def test_zero_horizon_has_no_execution(self):
+        sim, rep = run([Task(1, 1, 5)], 1, GlobalEDF(), 0)
+        self.assertEqual(rep.simulated_until, 0)
+        self.assertEqual(rep.proc_utilization, {0: 0.0})
+        self.assertEqual(sim.slices, [])
+
+    def test_fractional_horizon_is_not_rounded_away(self):
+        horizon = 0.1234567894
+        sim, rep = run([Task(1, 1, 100)], 1, GlobalEDF(), horizon)
+        self.assertEqual(sim.current_time, horizon)
+        self.assertEqual(sim.slices[0].end, horizon)
+        self.assertEqual(rep.proc_utilization, {0: 1.0})
 
 
 if __name__ == "__main__":
