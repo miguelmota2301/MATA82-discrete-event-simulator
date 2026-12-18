@@ -65,7 +65,7 @@ def plot_gantt(
     ax.set_yticks(yticks)
     ax.set_yticklabels(ylabels)
     ax.set_xlim(0, horizon)
-    ax.set_ylim(0, num_procs * 10 + 2)
+    ax.set_ylim(0, num_procs * 10 + 3)
     ax.set_xlabel("Tempo (u.t.)")
     ax.set_title(title)
     ax.grid(True, axis="x", linestyle=":", alpha=0.6)
@@ -74,8 +74,14 @@ def plot_gantt(
         mpatches.Patch(color=task_colors[t.id], label=f"τ{t.id} (C={t.c:g}, T={t.t:g}, D={t.d:g})")
         for t in tasks
     ]
-    ax.legend(handles=legend_handles, loc="upper right", fontsize=8)
+    ax.legend(
+        handles=legend_handles,
+        loc="upper left",
+        bbox_to_anchor=(1.01, 1.0),
+        borderaxespad=0.0,
+        fontsize=8,
+    )
 
-    plt.tight_layout()
-    plt.savefig(output_path, dpi=150)
+    plt.tight_layout(rect=(0, 0, 0.82, 1))
+    fig.savefig(output_path, dpi=150, bbox_inches="tight", pad_inches=0.1)
     plt.close(fig)
